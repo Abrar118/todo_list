@@ -4,7 +4,7 @@ on:
     branches: [screenshots/pr-8]
     paths: [.github/workflows/screenshots.yml, lib/screenshot_main.dart]
 permissions:
-  contents: read
+  contents: write
 jobs:
   shoot:
     runs-on: macos-latest
@@ -58,7 +58,12 @@ jobs:
           xcrun simctl io "$device" screenshot shots/dialog.png
           echo "--- receiver"
           cat "$RUNNER_TEMP/receiver.log"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shots
-          path: shots
+      - name: Save the pictures to this branch
+        run: |
+          mkdir -p pr-screenshots
+          cp shots/*.png pr-screenshots/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pr-screenshots
+          git commit -m "chore: screenshots for the home sync pull request"
+          git push origin HEAD:"$GITHUB_REF_NAME"
