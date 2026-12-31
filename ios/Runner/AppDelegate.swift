@@ -20,6 +20,9 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NudgeAppIcon") {
       registerAppIconChannel(registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NudgeSiri") {
+      SiriBridge.shared.attachApp(registrar.messenger())
+    }
   }
 
   // Palette-matched home-screen icon (lib/services/app_icon_service.dart).

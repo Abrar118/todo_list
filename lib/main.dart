@@ -15,6 +15,8 @@ import 'data/task_repository.dart';
 import 'services/app_icon_service.dart';
 import 'services/home_widget_service.dart';
 import 'services/local_notification_service.dart';
+import 'services/siri/siri_actions.dart';
+import 'services/siri/siri_bridge.dart';
 import 'state/app_state.dart';
 import 'state/focus_timer_controller.dart';
 import 'state/habit_controller.dart';
@@ -76,6 +78,24 @@ Future<void> main() async {
     appState,
     settingsController,
     notifications,
+  );
+
+  unawaited(
+    attachSiri(
+      SiriActions(
+        appState: appState,
+        settings: settingsController,
+        habits: habitController,
+        goals: goalController,
+        onOpenScreen: (screen) =>
+            siriUiRequest.value = (screen: screen, taskId: null),
+        onStartFocus: (task) {
+          unawaited(focusTimer.stop());
+          focusTimer.startWork(taskId: task.id, taskTitle: task.title);
+          siriUiRequest.value = (screen: SiriScreen.focus, taskId: task.id);
+        },
+      ),
+    ),
   );
 
   runApp(
