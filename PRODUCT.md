@@ -49,6 +49,8 @@ an explicit "not today" swipe rather than letting a task sit overdue.
   hours, escalation.
 - Habits (check-in or timer, daily or monthly, checkpoints, streaks) and
   goals (target date, checkpoints or manual progress) are separate subsystems.
+- Home sync (iOS, off by default) posts the JSON backup to the user's own
+  computer.
 - Local-first: no backend, no accounts, no analytics. Calendar integration is
   one-way export only. JSON backup covers tasks only.
 - One Flutter codebase for Android and iOS only; web and desktop are

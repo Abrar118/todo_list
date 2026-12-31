@@ -7,7 +7,9 @@ repository. `CLAUDE.md` just points here — keep this file as the single source
 
 Nudge — a local-first Flutter task manager for **Android and iOS only**
 (web/desktop platform dirs were deliberately removed; don't recreate them).
-No backend, no accounts, no analytics. Package name is still `todo_list`
+No backend, no accounts, no analytics. The one thing that sends data out is
+Home sync (`lib/services/home_sync/`, iOS, off by default), which posts the JSON
+backup to the user's own computer. Package name is still `todo_list`
 (`com.example.todo_list`); the product name is Nudge.
 
 ## Commands
