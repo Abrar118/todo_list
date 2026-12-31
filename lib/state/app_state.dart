@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/task_repository.dart';
+import '../domain/logic/daily_list.dart';
 import '../domain/logic/focus_arranger.dart';
 import '../domain/logic/notification_planner.dart';
 import '../domain/logic/recurrence_engine.dart';
@@ -76,6 +77,9 @@ class AppState extends ChangeNotifier {
   /// Set when a notification asks the app to open a task; the shell listens
   /// and navigates.
   final ValueNotifier<String?> openTaskRequest = ValueNotifier(null);
+
+  /// Set when a notification asks to move a task to another day.
+  final ValueNotifier<String?> moveTaskRequest = ValueNotifier(null);
 
   AppState(this._repository, this._notifications, this._settingsController) {
     _settingsController.addListener(_onSettingsChanged);
@@ -642,10 +646,27 @@ class AppState extends ChangeNotifier {
     await _guard(() => _repository.upsert(updated));
   }
 
-  /// "Not today": moves the deadline to [date] and counts the deferral for
-  /// escalation.
-  Future<void> deferTask(Task task, DateOnly date) async {
-    final result = _mutations.defer(task, date, DateTime.now());
+  /// Puts [picked] on today's list, up to the room left on it.
+  Future<void> addToDailyList(Iterable<Task> picked) async {
+    final now = DateTime.now();
+    final today = DateOnly.fromDateTime(now);
+    final updated = [
+      for (final t in picked.take(DailyList.room(_tasks, today)))
+        t.copyWith(listDate: today, updatedAt: now),
+    ];
+    if (updated.isEmpty) return;
+    for (final t in updated) {
+      _replace(t);
+    }
+    notifyListeners();
+    await _guard(() => _repository.upsertAll(updated));
+    await resyncNotifications();
+  }
+
+  /// "Not today": moves the task to [date], keeps the [reason] with it and
+  /// counts the deferral for escalation.
+  Future<void> deferTask(Task task, DateOnly date, {String? reason}) async {
+    final result = _mutations.defer(task, date, DateTime.now(), reason: reason);
     for (final t in result.upserts) {
       _replace(t);
     }
@@ -847,15 +868,9 @@ class AppState extends ChangeNotifier {
     // Global sound/vibration preferences gate every notification.
     final gated = [
       for (final p in plan)
-        PlannedNotification(
-          id: p.id,
-          taskId: p.taskId,
-          fireAt: p.fireAt,
-          kind: p.kind,
-          title: p.title,
-          body: p.body,
-          sound: p.sound && settings.soundEnabled,
-          vibration: p.vibration && settings.vibrationEnabled,
+        p.gated(
+          sound: settings.soundEnabled,
+          vibration: settings.vibrationEnabled,
         ),
     ];
     // Displayed notifications stay in the shade while their task is still
@@ -897,6 +912,10 @@ class AppState extends ChangeNotifier {
       case NotificationActionKind.snooze:
         if (task != null && !task.isCompleted) {
           await snoozeTask(task, const Duration(minutes: 15));
+        }
+      case NotificationActionKind.move:
+        if (task != null && !task.isCompleted) {
+          moveTaskRequest.value = action.taskId;
         }
     }
   }
@@ -967,6 +986,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _settingsController.removeListener(_onSettingsChanged);
     openTaskRequest.dispose();
+    moveTaskRequest.dispose();
     super.dispose();
   }
 }

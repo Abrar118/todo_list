@@ -50,6 +50,9 @@ class LocalNotificationService
 
   static const darwinCategoryId = 'NUDGE_TASK';
 
+  /// Daily-list reminders offer Done and Move instead of Snooze.
+  static const darwinDailyCategoryId = 'NUDGE_DAILY';
+
   /// Reserved OS id for the focus-timer alert; [syncPlan] leaves it alone.
   static const timerAlertId = 0x7ffffff0;
 
@@ -70,6 +73,18 @@ class LocalNotificationService
           actions: [
             DarwinNotificationAction.plain('complete', 'Complete'),
             DarwinNotificationAction.plain('snooze', 'Snooze 15 min'),
+          ],
+        ),
+        DarwinNotificationCategory(
+          darwinDailyCategoryId,
+          actions: [
+            DarwinNotificationAction.plain('complete', 'Done'),
+            // Opens the app, where the new day and a reason are chosen.
+            DarwinNotificationAction.plain(
+              'move',
+              'Move to another day',
+              options: {DarwinNotificationActionOption.foreground},
+            ),
           ],
         ),
       ],
@@ -139,6 +154,7 @@ class LocalNotificationService
     final kind = switch (response.actionId) {
       'complete' => NotificationActionKind.complete,
       'snooze' => NotificationActionKind.snooze,
+      'move' => NotificationActionKind.move,
       _ => NotificationActionKind.open,
     };
     return NotificationAction(kind, taskId);
@@ -269,6 +285,9 @@ class LocalNotificationService
           scheduledDate: tz.TZDateTime.from(item.fireAt, tz.local),
           notificationDetails: _details(item),
           androidScheduleMode: mode,
+          matchDateTimeComponents: item.repeatsDaily
+              ? DateTimeComponents.time
+              : null,
           payload: jsonEncode({'taskId': item.taskId, 'kind': item.kind.name}),
         );
         scheduled++;
@@ -367,6 +386,8 @@ class LocalNotificationService
 
   NotificationDetails _details(PlannedNotification item) {
     final isAlarm = item.kind == PlannedKind.alarm;
+    final isDaily = item.kind == PlannedKind.daily;
+    final isPrompt = item.taskId == NotificationPlanner.pickPromptId;
     final channel = isAlarm ? _channelAlarms : _channelReminders;
     return NotificationDetails(
       android: AndroidNotificationDetails(
@@ -382,23 +403,38 @@ class LocalNotificationService
         colorized: true,
         playSound: item.sound,
         enableVibration: item.vibration,
-        actions: const [
-          AndroidNotificationAction(
-            'complete',
-            'Complete',
-            showsUserInterface: false,
-            cancelNotification: true,
-          ),
-          AndroidNotificationAction(
-            'snooze',
-            'Snooze 15 min',
-            showsUserInterface: false,
-            cancelNotification: true,
-          ),
-        ],
+        actions: isPrompt
+            ? const []
+            : [
+                const AndroidNotificationAction(
+                  'complete',
+                  'Complete',
+                  showsUserInterface: false,
+                  cancelNotification: true,
+                ),
+                if (isDaily)
+                  const AndroidNotificationAction(
+                    'move',
+                    'Move to another day',
+                    showsUserInterface: true,
+                    cancelNotification: true,
+                  )
+                else
+                  const AndroidNotificationAction(
+                    'snooze',
+                    'Snooze 15 min',
+                    showsUserInterface: false,
+                    cancelNotification: true,
+                  ),
+              ],
       ),
       iOS: DarwinNotificationDetails(
-        categoryIdentifier: darwinCategoryId,
+        categoryIdentifier: isPrompt
+            ? null
+            : isDaily
+            ? darwinDailyCategoryId
+            : darwinCategoryId,
+        threadIdentifier: isDaily ? 'nudge_daily' : null,
         presentAlert: true,
         presentBadge: false,
         presentSound: item.sound,

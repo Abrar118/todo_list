@@ -2,7 +2,7 @@ import '../domain/logic/notification_planner.dart';
 
 enum NotificationPermission { notRequested, granted, denied }
 
-enum NotificationActionKind { open, complete, snooze }
+enum NotificationActionKind { open, complete, snooze, move }
 
 /// A user interaction with a delivered notification.
 class NotificationAction {

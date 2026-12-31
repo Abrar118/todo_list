@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -49,13 +50,24 @@ Widget? rootAddFab(
   required String tooltip,
 }) => isCupertino(context)
     ? null
-    : FloatingActionButton(
-        // Every tab in the shell's IndexedStack has its own FAB, so they
-        // cannot share the default hero tag.
-        heroTag: null,
-        tooltip: tooltip,
-        onPressed: onPressed,
-        child: const Icon(Icons.add_rounded),
+    : Padding(
+        // The page runs behind the tab bar, so lift the button over it. The
+        // scaffold already clears the system inset on its own.
+        padding: EdgeInsets.only(
+          bottom: math.max(
+            0.0,
+            MediaQuery.paddingOf(context).bottom -
+                MediaQuery.viewPaddingOf(context).bottom,
+          ),
+        ),
+        child: FloatingActionButton(
+          // Every tab in the shell's IndexedStack has its own FAB, so they
+          // cannot share the default hero tag.
+          heroTag: null,
+          tooltip: tooltip,
+          onPressed: onPressed,
+          child: const Icon(Icons.add_rounded),
+        ),
       );
 
 /// Resolves a [Swatch] against the active theme. Decorative, never semantic —
@@ -270,7 +282,12 @@ class EmptyState extends StatelessWidget {
     final colors = context.colors;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.xxl,
+          0,
+          AppSpacing.xxl,
+          MediaQuery.paddingOf(context).bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

@@ -1,5 +1,6 @@
 import '../models/date_only.dart';
 import '../models/task.dart';
+import '../models/task_move.dart';
 import 'recurrence_engine.dart';
 
 /// The storage changes produced by a mutation.
@@ -55,7 +56,14 @@ class TaskMutations {
   /// duplicates future occurrences — it only flips this row back.
   MutationResult restore(Task task, DateTime now) => MutationResult(
     upserts: [
-      task.copyWith(isCompleted: false, clearCompletedAt: true, updatedAt: now),
+      // An old pick must not start reminding again just because it was
+      // restored.
+      task.copyWith(
+        isCompleted: false,
+        clearCompletedAt: true,
+        clearListDate: true,
+        updatedAt: now,
+      ),
     ],
   );
 
@@ -70,21 +78,43 @@ class TaskMutations {
         ],
       );
 
-  /// Moves the deadline to [date] ("not today"), keeping the time-of-day.
-  /// Counts as a deferral so escalation can react to repeated postponing.
-  /// For a recurring occurrence only the deadline moves; [Task.occurrenceDate]
-  /// stays as the schedule anchor, so the series keeps its rhythm.
-  MutationResult defer(Task task, DateOnly date, DateTime now) =>
-      MutationResult(
-        upserts: [
-          task.copyWith(
-            dueDate: date,
-            clearSnooze: true,
-            deferralCount: task.deferralCount + 1,
-            updatedAt: now,
-          ),
-        ],
-      );
+  /// Puts [task] on another day ("not today"), keeping the time-of-day, and
+  /// records the move with its [reason]. Counts as a deferral so escalation
+  /// can react to repeated postponing. A task on the daily list moves to that
+  /// day's list, and a deadline that is already later stays where it is.
+  /// For a recurring occurrence [Task.occurrenceDate] stays as the schedule
+  /// anchor, so the series keeps its rhythm.
+  MutationResult defer(
+    Task task,
+    DateOnly date,
+    DateTime now, {
+    String? reason,
+  }) {
+    final listed = task.listDate != null;
+    final due = task.dueDate;
+    final keepDeadline = listed && due != null && due.isAfter(date);
+    final why = reason?.trim();
+    return MutationResult(
+      upserts: [
+        task.copyWith(
+          dueDate: keepDeadline ? due : date,
+          listDate: listed ? date : null,
+          moves: [
+            ...task.moves,
+            TaskMove(
+              from: task.listDate ?? due,
+              to: date,
+              reason: why == null || why.isEmpty ? null : why,
+              at: now,
+            ),
+          ],
+          clearSnooze: true,
+          deferralCount: task.deferralCount + 1,
+          updatedAt: now,
+        ),
+      ],
+    );
+  }
 
   /// Builds the next occurrence of the series [task] belongs to, or null when
   /// the series has ended or an incomplete occurrence already exists (guards

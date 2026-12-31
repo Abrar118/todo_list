@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_colors.dart';
 import '../../core/app_tokens.dart';
 import '../../core/chunky_border.dart';
+import '../../domain/logic/daily_list.dart';
 import '../../domain/logic/escalation.dart';
 import '../../domain/logic/ticket_age.dart';
 import '../../domain/models/date_only.dart';
@@ -72,6 +73,22 @@ class _FocusScreenState extends State<FocusScreen> {
       _tagFilter = null;
     }
     final sections = state.focusSections(tag: _tagFilter);
+    // The daily list has its own place at the top, whatever the tag filter,
+    // so its tasks are left out of the sections below.
+    final day = DateOnly.today();
+    final daily = DailyList.open(state.allTasks, day);
+    final dailyIds = {for (final t in daily) t.id};
+    List<Task> offList(List<Task> tasks) => [
+      for (final t in tasks)
+        if (!dailyIds.contains(t.id)) t,
+    ];
+    final spotlight = offList(sections.spotlight);
+    final overdue = offList(sections.overdue);
+    final dueToday = offList(sections.today);
+    final upcoming = offList(sections.upcoming);
+    final canPick =
+        DailyList.room(state.allTasks, day) > 0 &&
+        DailyList.candidates(state.allTasks, DateTime.now()).isNotEmpty;
     final compact = settings.compactRows;
 
     if (!state.isLoaded) {
@@ -113,31 +130,64 @@ class _FocusScreenState extends State<FocusScreen> {
       child: child,
     );
 
+    Widget taskRow(Task task) => TaskRow(
+      task: task,
+      rule: state.ruleOf(task),
+      compact: compact,
+      showOverdue: true,
+      showTaskBackground: true,
+      stamp: true,
+      striking: _spiking.contains(task.id),
+      onTap: () => TaskEditorScreen.open(context, task: task),
+      onToggle: () => _complete(state, task),
+      onSnooze: task.hasAlarm || task.hasReminders
+          ? () => snoozeFlow(context, state, task)
+          : null,
+    );
+
     Widget row(Task task) => deferSwipe(
       task,
       TaskCard(
         child: _Spike(
           spiking: _spiking.contains(task.id),
-          child: TaskRow(
-            task: task,
-            rule: state.ruleOf(task),
-            compact: compact,
-            showOverdue: true,
-            showTaskBackground: true,
-            stamp: true,
-            striking: _spiking.contains(task.id),
-            onTap: () => TaskEditorScreen.open(context, task: task),
-            onToggle: () => _complete(state, task),
-            onSnooze: task.hasAlarm || task.hasReminders
-                ? () => snoozeFlow(context, state, task)
-                : null,
-          ),
+          // Moving is the only other way off the daily list, so its rows
+          // show the button as well as taking the swipe.
+          child: dailyIds.contains(task.id)
+              ? Row(
+                  children: [
+                    Expanded(child: taskRow(task)),
+                    IconButton(
+                      tooltip: 'Move to another day',
+                      icon: const Icon(Icons.update),
+                      onPressed: () => deferFlow(context, state, task),
+                    ),
+                  ],
+                )
+              : taskRow(task),
         ),
       ),
     );
 
-    final lead = sections.spotlight.isEmpty ? null : sections.spotlight.first;
+    final lead = spotlight.isEmpty ? null : spotlight.first;
     final entries = <Widget Function()>[
+      if (daily.isNotEmpty) ...[
+        () => SectionHeader(
+          "Today's list",
+          trailing: '${daily.length} left',
+          tight: true,
+        ),
+        for (final task in daily) () => row(task),
+        if (canPick)
+          () => Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => pickDailyTasksFlow(context, state),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add to the list'),
+            ),
+          ),
+      ] else if (canPick)
+        () => _PickDailyCard(onPick: () => pickDailyTasksFlow(context, state)),
       if (lead != null)
         () => deferSwipe(
           lead,
@@ -166,14 +216,10 @@ class _FocusScreenState extends State<FocusScreen> {
       }
     }
 
-    section('Up next', sections.spotlight.skip(1).toList());
-    section(
-      'Overdue',
-      sections.overdue,
-      trailing: '${sections.overdue.length}',
-    );
-    section('Today', sections.today, trailing: '${sections.today.length}');
-    section('Coming up', sections.upcoming);
+    section('Up next', spotlight.skip(1).toList());
+    section('Overdue', overdue, trailing: '${overdue.length}');
+    section('Today', dueToday, trailing: '${dueToday.length}');
+    section('Coming up', upcoming);
     if (entries.isNotEmpty) {
       entries.add(
         () => Padding(
@@ -198,6 +244,7 @@ class _FocusScreenState extends State<FocusScreen> {
         ...sections.spotlight,
         ...sections.overdue,
         ...sections.today,
+        ...daily,
       ])
         t.id: t,
     }.values;
@@ -344,6 +391,23 @@ class _FocusScreenState extends State<FocusScreen> {
           ),
         );
       },
+    ),
+  );
+}
+
+/// The invitation to choose what Nudge should not let go of today.
+class _PickDailyCard extends StatelessWidget {
+  final VoidCallback onPick;
+
+  const _PickDailyCard({required this.onPick});
+
+  @override
+  Widget build(BuildContext context) => TaskCard(
+    child: ListTile(
+      leading: const Icon(Icons.push_pin_outlined),
+      title: const Text("Pick today's list"),
+      subtitle: const Text('Up to three. Reminded until done or moved.'),
+      onTap: onPick,
     ),
   );
 }

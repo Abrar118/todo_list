@@ -121,6 +121,13 @@ exemptions a task mutation would silently cancel a running timer's alert or
 every habit reminder. New notification families need their own reserved range
 and an exemption here.
 
+**The daily list repeats until handled.** Up to three picks (`Task.listDate`,
+rules in `DailyList`) stay listed until completed or moved to a later day. The
+planner gives them one daily-repeating reminder per slot, taking the picks in
+turn, and never cuts those for the pending cap. Daily-list slots inside quiet
+hours are skipped, not shifted. Moves are kept in `Task.moves` with an
+optional reason.
+
 **Quiet hours shift, never drop.** `QuietHours.adjust` pushes a reminder to the
 end of the window (handling midnight-crossing ranges) rather than cancelling
 it, so nothing is lost silently.
@@ -173,10 +180,11 @@ follow the system, as an adaptive native app should).
 `DESIGN.md` and `PRODUCT.md`. The user rejected a quiet grey direction as
 generic, so don't pull the look back toward restraint. Each root tab opens
 under `rootAppBar` + `MeadowHeader` (`lib/ui/widgets/meadow.dart`), painted in
-`meadowTop`; cards, stat tiles, buttons and the floating tab bar are chunky
+`meadowTop`; cards, stat tiles and buttons are chunky
 blocks with a solid bottom lip (`ChunkyBorder` in `lib/core/chunky_border.dart`
 — the filled/outlined button themes and `chunkyCard` apply it, so don't
-hand-roll shadows for it). The font is bundled Nunito (`AppTheme.fontFamily`);
+hand-roll shadows for it). The floating tab bar is the
+exception: a glass sheet (`GlassBar`) that the page scrolls behind. The font is bundled Nunito (`AppTheme.fontFamily`);
 sizes come from `AppTypography`, never literals. Colour families stay apart:
 `accentFill` (leaf green) is a fill only and always carries the dark
 `onAccentFill` — white on it fails contrast; `streak` and the `tint*` colours
