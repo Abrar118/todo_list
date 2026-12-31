@@ -63,6 +63,7 @@ class _HomeSyncDialogState extends State<HomeSyncDialog> {
                 hintText: '100.x.y.z:8765',
               ),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: _code,
               autocorrect: false,
