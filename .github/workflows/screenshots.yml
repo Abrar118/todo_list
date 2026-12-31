@@ -4,8 +4,9 @@ on:
   push:
     branches: [screenshots/pr-9]
 
+# Write access only to save the pictures on this branch.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   screenshots:
@@ -35,8 +36,12 @@ jobs:
       - name: Take the screenshots
         run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/screenshots_test.dart -d "$UDID"
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots
-          path: screenshots/
+      - name: Save the screenshots on this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p docs/screenshots
+          cp screenshots/*.png docs/screenshots/
+          git add docs/screenshots
+          git commit -m "chore: simulator screenshots for pull request 9"
+          git push origin HEAD:screenshots/pr-9

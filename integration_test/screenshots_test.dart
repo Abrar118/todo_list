@@ -208,7 +208,9 @@ void main() {
     await Future<void>.delayed(const Duration(seconds: 5));
     await settle();
 
-    await tester.tap(find.text('Send the quarterly report'));
+    // The moved task now sits far down the list, so open it the way a
+    // notification tap does.
+    state.openTaskRequest.value = 'report';
     await shot('05-task-move-history');
     await tester.tap(find.text('Done'));
     await settle();
