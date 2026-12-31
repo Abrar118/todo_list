@@ -34,6 +34,7 @@ jobs:
           echo "UDID=$udid" >> "$GITHUB_ENV"
 
       - name: Take the screenshots
+        timeout-minutes: 20
         run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/screenshots_test.dart -d "$UDID"
 
       - name: Save the screenshots on this branch

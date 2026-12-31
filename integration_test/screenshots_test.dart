@@ -173,15 +173,20 @@ void main() {
       ),
     );
 
+    // Fixed pumps, because a blinking text cursor never lets pumpAndSettle
+    // finish.
     Future<void> settle() async {
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       // Let asset images decode before the picture is taken.
       await Future<void>.delayed(const Duration(milliseconds: 800));
-      await tester.pumpAndSettle();
+      await tester.pump();
     }
 
     Future<void> shot(String name) async {
       await settle();
+      debugPrint('shot $name');
       await binding.takeScreenshot(name);
     }
 
