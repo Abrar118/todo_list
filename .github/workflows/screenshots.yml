@@ -1,0 +1,42 @@
+name: Screenshots
+
+on:
+  push:
+    branches: [screenshots/pr-9]
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 -b 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - run: flutter pub get
+
+      - name: Boot an iPhone simulator
+        run: |
+          list=$(xcrun simctl list devices available -j)
+          udid=$(echo "$list" | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | test("iOS")) | .value[] | select(.name == "iPhone 17")] | last | .udid')
+          if [ "$udid" = "null" ]; then
+            udid=$(echo "$list" | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          fi
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Take the screenshots
+        run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/screenshots_test.dart -d "$UDID"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots/
