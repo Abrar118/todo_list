@@ -85,13 +85,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final request = siriUiRequest.value;
     if (request == null || !mounted) return;
     siriUiRequest.value = null;
-    void showTab(int index) => setState(() => _index = index);
     final navigator = Navigator.of(context);
-    navigator.popUntil((route) => route.isFirst);
+    void showTab(int index) {
+      // maybePop, not pop: an open editor saves itself on the way out.
+      if (navigator.canPop()) navigator.maybePop();
+      setState(() => _index = index);
+    }
+
     switch (request.screen) {
       case SiriScreen.focus:
-        showTab(0);
-        if (request.taskId != null) FocusTimerScreen.open(context);
+        if (request.taskId != null) {
+          FocusTimerScreen.open(context);
+        } else {
+          showTab(0);
+        }
       case SiriScreen.calendar:
         showTab(1);
       case SiriScreen.habits:
