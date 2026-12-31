@@ -79,7 +79,20 @@ then **Use Model** (On-Device) with a prompt such as "Rewrite this as one short
 task line, keeping the date: (input)", then **Add Task** with the model's
 response. Use Model needs an Apple Intelligence iPhone.
 
-Siri does not change settings, import or export data, or delete everything.
+Siri does not change settings, import data, or delete everything.
+
+### Keep a copy on your computer
+
+**Export Nudge Data** (Shortcuts app, under Nudge) returns your data as `nudge.json`. To
+refresh the copy each time you leave the app: Shortcuts > Automation > New >
+**App**, choose Nudge, tick only **Is Closed**, pick **Run Immediately**, then
+add:
+
+1. **Export Nudge Data**
+2. Either **Save File** (iCloud Drive, **Ask Where to Save** off, overwrite on)
+   for a Mac or Windows PC with iCloud, or **Run Script Over SSH** with the
+   file as input and `cat > ~/app-reports/nudge.json` as the script, for a computer
+   that accepts SSH (create the folder first).
 
 ## Install
 

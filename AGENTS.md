@@ -262,6 +262,9 @@ controllers. The call goes to the running app, or to a windowless engine
 (`siriMain`) when there is no UI. Add an action in both places. Apple allows
 ten App Shortcuts per app; further intents are Shortcuts-only.
 
+`ExportNudgeDataIntent` returns the JSON backup as a file, for the user's own
+report tool.
+
 ### Behavioral rules from the spec (do not regress)
 
 - Notification permission is requested only when the user enables their first
