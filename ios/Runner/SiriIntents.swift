@@ -1,7 +1,6 @@
 import AppIntents
 import Flutter
 import Foundation
-import UniformTypeIdentifiers
 
 // Siri, Shortcuts and Apple Intelligence actions. This file only collects
 // parameters and speaks the reply; the work happens in Dart
@@ -673,27 +672,6 @@ struct GoalStatusIntent: AppIntent {
   func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
     let message = try await siri("goalStatus")
     return .result(value: message, dialog: IntentDialog(stringLiteral: message))
-  }
-}
-
-// MARK: - Export
-
-/// Returns the data as a file, for a shortcut to save or send wherever the
-/// user's own report tool can read it.
-@available(iOS 17.0, *)
-struct ExportNudgeDataIntent: AppIntent {
-  static var title: LocalizedStringResource = "Export Nudge Data"
-  static var description = IntentDescription("Returns your tasks, habits and goals as a file.")
-  static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
-
-  @MainActor
-  func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-    let reply = try await SiriBridge.shared.send("exportData", [:], needsApp: false)
-    guard reply["ok"] as? Bool == true, let data = reply["data"] as? String else {
-      throw SiriError(reply["message"] as? String ?? "Nudge could not export. Open the app.")
-    }
-    return .result(
-      value: IntentFile(data: Data(data.utf8), filename: "nudge.json", type: .json))
   }
 }
 

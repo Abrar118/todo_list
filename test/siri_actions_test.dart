@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:todo_list/data/task_json_codec.dart';
 import 'package:todo_list/domain/models/date_only.dart';
 import 'package:todo_list/domain/models/habit.dart';
 import 'package:todo_list/domain/models/swatch.dart';
@@ -108,14 +107,5 @@ void main() {
     });
     expect(exact['ok'], isTrue);
     expect(goals.goals.single.completedCheckpointCount, 1);
-  });
-
-  test('export returns a backup the app can read', () async {
-    await call('addTask', {'text': 'Pay rent'});
-
-    final reply = await call('exportData');
-    final backup = const TaskJsonCodec().decode(reply['data']! as String);
-
-    expect(backup.tasks.single.title, 'Pay rent');
   });
 }

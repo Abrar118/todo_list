@@ -1,4 +1,3 @@
-import '../../data/task_json_codec.dart';
 import '../../domain/logic/quick_add_parser.dart';
 import '../../domain/models/date_only.dart';
 import '../../domain/models/goal.dart';
@@ -68,17 +67,6 @@ class SiriActions {
     final id = text('id');
 
     switch (method) {
-      // A copy of the data for the user's own reports.
-      case 'exportData':
-        return {
-          ..._ok('Exported your Nudge data.'),
-          'data': const TaskJsonCodec().encode(
-            appState.allTasks,
-            habits: habits.habits,
-            goals: goals.goals,
-          ),
-        };
-
       // Lists, used by Siri to offer choices.
       case 'listTasks':
         return _items(_matchingTasks(text('query'), completed: false));
