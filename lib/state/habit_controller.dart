@@ -119,6 +119,21 @@ class HabitController extends ChangeNotifier {
     await _changed(syncReminders: false);
   }
 
+  /// Records why [date] was missed; an empty [reason] takes it back.
+  Future<void> setMissReason(String id, DateOnly date, String reason) async {
+    final index = _indexOf(id);
+    if (index == -1) return;
+    final reasons = Map<DateOnly, String>.of(_habits[index].missReasons);
+    final cleaned = reason.trim();
+    if (cleaned.isEmpty) {
+      reasons.remove(date);
+    } else {
+      reasons[date] = cleaned;
+    }
+    _habits[index] = _habits[index].copyWith(missReasons: reasons);
+    await _changed(syncReminders: false);
+  }
+
   Future<void> toggleCollapsed(String id) async {
     final index = _indexOf(id);
     if (index == -1) return;

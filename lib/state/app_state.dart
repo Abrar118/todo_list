@@ -663,6 +663,16 @@ class AppState extends ChangeNotifier {
     await resyncNotifications();
   }
 
+  /// Makes a task due today straight onto the daily list, or returns null
+  /// when the list is full.
+  Future<Task?> createListTask(String title) async {
+    final today = DateOnly.today();
+    if (DailyList.room(_tasks, today) == 0) return null;
+    final task = await createTask(title: title, dueDate: today);
+    await addToDailyList([task]);
+    return taskById(task.id);
+  }
+
   /// "Not today": moves the task to [date], keeps the [reason] with it and
   /// counts the deferral for escalation.
   Future<void> deferTask(Task task, DateOnly date, {String? reason}) async {

@@ -128,6 +128,13 @@ turn, and never cuts those for the pending cap. Daily-list slots inside quiet
 hours are skipped, not shifted. Moves are kept in `Task.moves` with an
 optional reason.
 
+**Habit and goal data is recorded, not guessed.** A daily habit keeps an
+optional `missReasons` entry per missed day (`HabitInsights` summarizes the
+last 30). A goal keeps a `history` point per day its progress changes and
+`lastProgressOn`; the chart draws only those points, and `GoalPace` projects a
+finish date from the average since creation. A step sent to the task list holds
+`taskId`, and is ticked when that task is done.
+
 **Quiet hours shift, never drop.** `QuietHours.adjust` pushes a reminder to the
 end of the window (handling midnight-crossing ranges) rather than cancelling
 it, so nothing is lost silently.

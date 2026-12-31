@@ -1,33 +1,56 @@
 import 'date_only.dart';
 import 'swatch.dart';
 
+const _keep = Object();
+
 class GoalCheckpoint {
   final String id;
   final String title;
   final bool isCompleted;
 
+  /// The day it was ticked; null when open, or ticked before dates were kept.
+  final DateOnly? completedOn;
+
+  /// The task this step was sent to, until that task is done.
+  final String? taskId;
+
   const GoalCheckpoint({
     required this.id,
     required this.title,
     this.isCompleted = false,
+    this.completedOn,
+    this.taskId,
   });
 
-  GoalCheckpoint copyWith({String? title, bool? isCompleted}) => GoalCheckpoint(
+  GoalCheckpoint copyWith({
+    String? title,
+    bool? isCompleted,
+    Object? completedOn = _keep,
+    Object? taskId = _keep,
+  }) => GoalCheckpoint(
     id: id,
     title: title ?? this.title,
     isCompleted: isCompleted ?? this.isCompleted,
+    completedOn: identical(completedOn, _keep)
+        ? this.completedOn
+        : completedOn as DateOnly?,
+    taskId: identical(taskId, _keep) ? this.taskId : taskId as String?,
   );
 
   Map<String, Object?> toJson() => {
     'id': id,
     'title': title,
     'isCompleted': isCompleted,
+    if (completedOn != null) 'completedOn': completedOn.toString(),
+    if (taskId != null) 'taskId': taskId,
   };
 
   factory GoalCheckpoint.fromJson(Map<String, dynamic> json) => GoalCheckpoint(
     id: json['id'] as String,
     title: json['title'] as String,
     isCompleted: json['isCompleted'] as bool? ?? false,
+    completedOn: DateOnly.tryParse(json['completedOn'] as String?),
+    taskId: json['taskId'] as String?,
   );
 
   @override
@@ -35,10 +58,37 @@ class GoalCheckpoint {
       other is GoalCheckpoint &&
       other.id == id &&
       other.title == title &&
-      other.isCompleted == isCompleted;
+      other.isCompleted == isCompleted &&
+      other.completedOn == completedOn &&
+      other.taskId == taskId;
 
   @override
-  int get hashCode => Object.hash(id, title, isCompleted);
+  int get hashCode => Object.hash(id, title, isCompleted, completedOn, taskId);
+}
+
+/// How far a goal stood at the end of [date], from 0 to 1.
+class GoalPoint {
+  final DateOnly date;
+  final double progress;
+
+  const GoalPoint(this.date, this.progress);
+
+  Map<String, Object?> toJson() => {
+    'date': date.toString(),
+    'progress': progress,
+  };
+
+  factory GoalPoint.fromJson(Map<String, dynamic> json) => GoalPoint(
+    DateOnly.parse(json['date'] as String),
+    (json['progress'] as num).toDouble(),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is GoalPoint && other.date == date && other.progress == progress;
+
+  @override
+  int get hashCode => Object.hash(date, progress);
 }
 
 class Goal {
@@ -51,6 +101,12 @@ class Goal {
   final int manualProgress;
   final List<GoalCheckpoint> checkpoints;
 
+  /// One point per day the progress changed, oldest first.
+  final List<GoalPoint> history;
+
+  /// The last day progress went up.
+  final DateOnly? lastProgressOn;
+
   const Goal({
     required this.id,
     required this.title,
@@ -60,6 +116,8 @@ class Goal {
     required this.color,
     this.manualProgress = 0,
     this.checkpoints = const [],
+    this.history = const [],
+    this.lastProgressOn,
   });
 
   int get completedCheckpointCount =>
@@ -78,6 +136,8 @@ class Goal {
     Swatch? color,
     int? manualProgress,
     List<GoalCheckpoint>? checkpoints,
+    List<GoalPoint>? history,
+    DateOnly? lastProgressOn,
   }) => Goal(
     id: id,
     title: title ?? this.title,
@@ -87,6 +147,8 @@ class Goal {
     color: color ?? this.color,
     manualProgress: (manualProgress ?? this.manualProgress).clamp(0, 100),
     checkpoints: List.unmodifiable(checkpoints ?? this.checkpoints),
+    history: List.unmodifiable(history ?? this.history),
+    lastProgressOn: lastProgressOn ?? this.lastProgressOn,
   );
 
   Map<String, Object?> toJson() => {
@@ -100,6 +162,9 @@ class Goal {
     'checkpoints': checkpoints
         .map((checkpoint) => checkpoint.toJson())
         .toList(),
+    if (history.isNotEmpty)
+      'history': history.map((point) => point.toJson()).toList(),
+    if (lastProgressOn != null) 'lastProgressOn': lastProgressOn.toString(),
   };
 
   factory Goal.fromJson(Map<String, dynamic> json) => Goal(
@@ -115,6 +180,12 @@ class Goal {
         (value) => GoalCheckpoint.fromJson(Map<String, dynamic>.from(value)),
       ),
     ),
+    history: List.unmodifiable(
+      (json['history'] as List<dynamic>? ?? const []).whereType<Map>().map(
+        (value) => GoalPoint.fromJson(Map<String, dynamic>.from(value)),
+      ),
+    ),
+    lastProgressOn: DateOnly.tryParse(json['lastProgressOn'] as String?),
   );
 
   @override
@@ -127,7 +198,9 @@ class Goal {
       other.createdOn == createdOn &&
       other.color == color &&
       other.manualProgress == manualProgress &&
-      _listEquals(other.checkpoints, checkpoints);
+      _listEquals(other.checkpoints, checkpoints) &&
+      _listEquals(other.history, history) &&
+      other.lastProgressOn == lastProgressOn;
 
   @override
   int get hashCode => Object.hash(
