@@ -186,8 +186,7 @@ class _FocusScreenState extends State<FocusScreen> {
               label: const Text('Add to the list'),
             ),
           ),
-      ] else if (canPick)
-        () => _PickDailyCard(onPick: () => pickDailyTasksFlow(context, state)),
+      ],
       if (lead != null)
         () => deferSwipe(
           lead,
@@ -207,6 +206,13 @@ class _FocusScreenState extends State<FocusScreen> {
           ),
         ),
     ];
+    // With nothing picked, the invitation follows the task that has waited
+    // longest, so that task's buttons stay clear of the tab bar.
+    if (daily.isEmpty && canPick) {
+      entries.add(
+        () => _PickDailyCard(onPick: () => pickDailyTasksFlow(context, state)),
+      );
+    }
     void section(String title, List<Task> tasks, {String? trailing}) {
       if (tasks.isEmpty) return;
       final first = entries.isEmpty;
