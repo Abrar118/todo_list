@@ -2,7 +2,6 @@ name: Screenshots
 on:
   push:
     branches: [screenshots/pr-8]
-    paths: [.github/workflows/screenshots.yml, lib/screenshot_main.dart]
 permissions:
   contents: write
 jobs:
