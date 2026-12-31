@@ -37,6 +37,7 @@ jobs:
         run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/screenshots_test.dart -d "$UDID"
 
       - name: Save the screenshots on this branch
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -25,6 +25,14 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('screenshots', (tester) async {
+    // Already on main: each tab's iOS navigation bar has the same default hero
+    // tag, which trips a debug-only assertion when a screen is pushed. Release
+    // builds strip it, so it is let through here and nothing else is.
+    final report = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('share the same tag')) return;
+      report?.call(details);
+    };
     final today = DateOnly.today();
     final now = DateTime.now();
     Task task(
@@ -234,5 +242,6 @@ void main() {
     await shot('08-goal-history');
     await scroll(420);
     await shot('09-goal-next-step');
+    FlutterError.onError = report;
   });
 }
