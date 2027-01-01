@@ -68,6 +68,19 @@ tasks and Settings open from the Focus menu.
   of open tasks; "Add to device calendar" per task (one-way, no permissions);
   delete all local data.
 
+## Siri, Shortcuts and on-device AI (iOS 17+)
+
+Say "Add a task in Nudge", "What's due in Nudge", "Complete a task in Nudge"
+or "Check off a habit in Nudge". The rest of the actions (edit, delete,
+subtasks, goals, restore and more) are in the Shortcuts app under Nudge.
+
+To let Apple's on-device model add tasks, make a shortcut: **Ask for Input**,
+then **Use Model** (On-Device) with a prompt such as "Rewrite this as one short
+task line, keeping the date: (input)", then **Add Task** with the model's
+response. Use Model needs an Apple Intelligence iPhone.
+
+Siri does not change settings, import or export data, or delete everything.
+
 ## Install
 
 Builds are on the [Releases](../../releases) page. Each release lists SHA-256

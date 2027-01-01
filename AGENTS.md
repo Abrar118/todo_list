@@ -256,6 +256,12 @@ Each is already in the repo; don't drop them when touching the iOS target.
    Flutter 3.47 Podfile template. The widget extension target itself needs
    iOS 17 for `containerBackground`.
 
+**Siri actions live in Dart.** `ios/Runner/SiriIntents.swift` only collects
+parameters; `lib/services/siri/siri_actions.dart` does the work on the normal
+controllers. The call goes to the running app, or to a windowless engine
+(`siriMain`) when there is no UI. Add an action in both places. Apple allows
+ten App Shortcuts per app; further intents are Shortcuts-only.
+
 ### Behavioral rules from the spec (do not regress)
 
 - Notification permission is requested only when the user enables their first
