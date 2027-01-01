@@ -5,12 +5,18 @@ import 'package:provider/provider.dart';
 import '../core/app_colors.dart';
 import '../core/app_tokens.dart';
 import '../services/home_widget_service.dart';
+import '../services/siri/siri_actions.dart';
+import '../services/siri/siri_bridge.dart';
 import '../state/app_state.dart';
 import 'screens/calendar_screen.dart';
+import 'screens/completed_screen.dart';
 import 'screens/focus_screen.dart';
+import 'screens/focus_timer_screen.dart';
 import 'screens/goals_screen.dart';
 import 'screens/habits_screen.dart';
 import 'screens/quick_add_sheet.dart';
+import 'screens/search_screen.dart';
+import 'screens/settings_screen.dart';
 import 'screens/task_editor_screen.dart';
 import 'widgets/common.dart';
 import 'widgets/glass_bar.dart';
@@ -33,12 +39,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _appState = context.read<AppState>();
     _appState.openTaskRequest.addListener(_onOpenTaskRequest);
+    siriUiRequest.addListener(_onSiriRequest);
     _appState.moveTaskRequest.addListener(_onMoveTaskRequest);
     // A notification that launched the app set its request before we existed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _onOpenTaskRequest();
       _onMoveTaskRequest();
+      // A Siri request that arrived while the app was still starting.
+      _onSiriRequest();
     });
     context.read<HomeWidgetService>().handleClicks(
       onOpenTask: (taskId) => _appState.openTaskRequest.value = taskId,
@@ -55,6 +64,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _appState.openTaskRequest.removeListener(_onOpenTaskRequest);
+    siriUiRequest.removeListener(_onSiriRequest);
     _appState.moveTaskRequest.removeListener(_onMoveTaskRequest);
     super.dispose();
   }
@@ -76,6 +86,44 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (task != null && mounted) {
       setState(() => _index = 0);
       TaskEditorScreen.open(context, task: task);
+    }
+  }
+
+  /// Siri or Shortcuts asked to see a screen.
+  void _onSiriRequest() {
+    final request = siriUiRequest.value;
+    if (request == null || !mounted) return;
+    siriUiRequest.value = null;
+    final navigator = Navigator.of(context);
+    void showTab(int index) {
+      // maybePop, not pop: an open editor saves itself on the way out.
+      if (navigator.canPop()) navigator.maybePop();
+      setState(() => _index = index);
+    }
+
+    switch (request.screen) {
+      case SiriScreen.focus:
+        if (request.taskId != null) {
+          FocusTimerScreen.open(context);
+        } else {
+          showTab(0);
+        }
+      case SiriScreen.calendar:
+        showTab(1);
+      case SiriScreen.habits:
+        showTab(2);
+      case SiriScreen.goals:
+        showTab(3);
+      case SiriScreen.quickAdd:
+        QuickAddSheet.open(context);
+      case SiriScreen.completed:
+        CompletedScreen.open(context);
+      case SiriScreen.search:
+        SearchScreen.open(context);
+      case SiriScreen.settings:
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+        );
     }
   }
 

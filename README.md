@@ -3,7 +3,7 @@
 A bright, local-first task manager for Android and iOS. The central promise:
 **important tasks remain visible and continue reminding you until they are
 handled.** No accounts, no backend, no analytics; everything stays on the
-device.
+device unless you turn on [Home sync](#home-sync-iphone) to your own computer.
 
 ## Screenshots
 
@@ -67,6 +67,30 @@ tasks and Settings open from the Focus menu.
 - **Your data** — JSON export/import of tasks, habits and goals; `.ics` export
   of open tasks; "Add to device calendar" per task (one-way, no permissions);
   delete all local data.
+
+## Siri, Shortcuts and on-device AI (iOS 17+)
+
+Say "Add a task in Nudge", "What's due in Nudge", "Complete a task in Nudge"
+or "Check off a habit in Nudge". The rest of the actions (edit, delete,
+subtasks, goals, restore and more) are in the Shortcuts app under Nudge.
+
+To let Apple's on-device model add tasks, make a shortcut: **Ask for Input**,
+then **Use Model** (On-Device) with a prompt such as "Rewrite this as one short
+task line, keeping the date: (input)", then **Add Task** with the model's
+response. Use Model needs an Apple Intelligence iPhone.
+
+Siri does not change settings, import or export data, or delete everything.
+
+## Home sync (iPhone)
+
+Settings > **Home sync** sends a copy of your data to a small receiver on your
+own computer, so a local AI can report on it. It is off until you enter the
+receiver's address and code. It sends when the app is opened, after changes and
+when you leave it, so the computer has the data as of the last successful send.
+Changes made through Siri while the app is closed go with the next send.
+
+The receiver takes `POST /nudge` with the code in the `x-sync-code` header.
+Plain `http` is accepted only for home-network and Tailscale addresses. The copy is the same JSON as **Export data as JSON**.
 
 ## Install
 

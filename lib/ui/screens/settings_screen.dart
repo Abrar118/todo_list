@@ -24,6 +24,8 @@ import '../../state/goal_controller.dart';
 import '../../state/settings_controller.dart';
 import '../widgets/common.dart';
 import '../widgets/task_flows.dart';
+import '../../services/home_sync/home_sync.dart';
+import '../widgets/home_sync_dialog.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -33,6 +35,7 @@ class SettingsScreen extends StatelessWidget {
     final controller = context.watch<SettingsController>();
     final state = context.watch<AppState>();
     final settings = controller.settings;
+    final homeSync = context.watch<HomeSync?>();
 
     Future<void> save(AppSettings updated) => controller.update(updated);
 
@@ -535,6 +538,22 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     onTap: () => _exportIcs(context, state),
                   ),
+                  if (homeSync != null)
+                    ListTile(
+                      leading: const Icon(Icons.computer_outlined),
+                      title: const Text('Home sync'),
+                      subtitle: Text(
+                        homeSync.status,
+                        style: TextStyle(
+                          fontSize: AppTypography.footnote,
+                          color: context.colors.textMuted,
+                        ),
+                      ),
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => HomeSyncDialog(sync: homeSync),
+                      ),
+                    ),
                   ListTile(
                     leading: Icon(
                       Icons.delete_forever,

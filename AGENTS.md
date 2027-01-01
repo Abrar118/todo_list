@@ -7,7 +7,9 @@ repository. `CLAUDE.md` just points here — keep this file as the single source
 
 Nudge — a local-first Flutter task manager for **Android and iOS only**
 (web/desktop platform dirs were deliberately removed; don't recreate them).
-No backend, no accounts, no analytics. Package name is still `todo_list`
+No backend, no accounts, no analytics. The one thing that sends data out is
+Home sync (`lib/services/home_sync/`, iOS, off by default), which posts the JSON
+backup to the user's own computer. Package name is still `todo_list`
 (`com.example.todo_list`); the product name is Nudge.
 
 ## Commands
@@ -270,6 +272,12 @@ Each is already in the repo; don't drop them when touching the iOS target.
    `InterruptionLevel.timeSensitive` requires ≥15. It also matches the
    Flutter 3.47 Podfile template. The widget extension target itself needs
    iOS 17 for `containerBackground`.
+
+**Siri actions live in Dart.** `ios/Runner/SiriIntents.swift` only collects
+parameters; `lib/services/siri/siri_actions.dart` does the work on the normal
+controllers. The call goes to the running app, or to a windowless engine
+(`siriMain`) when there is no UI. Add an action in both places. Apple allows
+ten App Shortcuts per app; further intents are Shortcuts-only.
 
 ### Behavioral rules from the spec (do not regress)
 

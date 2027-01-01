@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/app_theme.dart';
 import 'data/app_database.dart';
@@ -11,10 +13,14 @@ import 'data/app_settings.dart';
 import 'data/habit_repository.dart';
 import 'data/goal_repository.dart';
 import 'data/settings_repository.dart';
+import 'data/task_json_codec.dart';
 import 'data/task_repository.dart';
 import 'services/app_icon_service.dart';
+import 'services/home_sync/home_sync.dart';
 import 'services/home_widget_service.dart';
 import 'services/local_notification_service.dart';
+import 'services/siri/siri_actions.dart';
+import 'services/siri/siri_bridge.dart';
 import 'state/app_state.dart';
 import 'state/focus_timer_controller.dart';
 import 'state/habit_controller.dart';
@@ -88,8 +94,47 @@ Future<void> main() async {
     notifications,
   );
 
+  unawaited(
+    attachSiri(
+      SiriActions(
+        appState: appState,
+        settings: settingsController,
+        habits: habitController,
+        goals: goalController,
+        onOpenScreen: (screen) =>
+            siriUiRequest.value = (screen: screen, taskId: null),
+        onStartFocus: (task) {
+          unawaited(focusTimer.stop());
+          focusTimer.startWork(taskId: task.id, taskTitle: task.title);
+          siriUiRequest.value = (screen: SiriScreen.focus, taskId: task.id);
+        },
+      ),
+    ),
+  );
+
+  // Sends to the user's own computer on start, on every change and when the
+  // app is left.
+  HomeSync? homeSync;
+  if (Platform.isIOS) {
+    final sync = homeSync = HomeSync(
+      await SharedPreferences.getInstance(),
+      'nudge',
+      () async => const TaskJsonCodec().encode(
+        appState.allTasks,
+        habits: habitController.habits,
+        goals: goalController.goals,
+      ),
+    );
+    appState.addListener(sync.markChanged);
+    habitController.addListener(sync.markChanged);
+    goalController.addListener(sync.markChanged);
+    followLifecycle(sync);
+    sync.markChanged();
+  }
+
   runApp(
     NudgeApp(
+      homeSync: homeSync,
       appState: appState,
       settingsController: settingsController,
       homeWidgets: homeWidgets,
@@ -108,6 +153,9 @@ class NudgeApp extends StatelessWidget {
   final HabitController habitController;
   final GoalController goalController;
 
+  /// Null where home sync is not offered.
+  final HomeSync? homeSync;
+
   const NudgeApp({
     super.key,
     required this.appState,
@@ -116,6 +164,7 @@ class NudgeApp extends StatelessWidget {
     required this.focusTimer,
     required this.habitController,
     required this.goalController,
+    this.homeSync,
   });
 
   @override
@@ -128,6 +177,7 @@ class NudgeApp extends StatelessWidget {
         ChangeNotifierProvider<FocusTimerController>.value(value: focusTimer),
         ChangeNotifierProvider<HabitController>.value(value: habitController),
         ChangeNotifierProvider<GoalController>.value(value: goalController),
+        ChangeNotifierProvider<HomeSync?>.value(value: homeSync),
       ],
       child: Consumer<SettingsController>(
         builder: (context, settings, _) => MaterialApp(
