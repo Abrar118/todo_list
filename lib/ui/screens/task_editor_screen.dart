@@ -480,6 +480,22 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
                 _recurrenceTile(),
                 if (_draft.dueDate != null) _calendarTile(),
               ]),
+              if (_draft.moves.isNotEmpty) ...[
+                const SectionHeader('Moved'),
+                _card([
+                  for (final move in _draft.moves.reversed)
+                    ListTile(
+                      dense: true,
+                      title: Text(
+                        move.from == null
+                            ? 'To ${Formats.relativeDate(move.to)}'
+                            : '${Formats.relativeDate(move.from!)} to '
+                                  '${Formats.relativeDate(move.to)}',
+                      ),
+                      subtitle: move.reason == null ? null : Text(move.reason!),
+                    ),
+                ]),
+              ],
               const SectionHeader('Reminders'),
               _card([..._reminderTiles(), _alarmTile()]),
               const SectionHeader('Subtasks'),

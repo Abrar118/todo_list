@@ -7,6 +7,7 @@ import '../../domain/models/date_only.dart';
 import '../../domain/models/habit.dart';
 import '../../state/habit_controller.dart';
 import '../widgets/common.dart';
+import '../widgets/habit_insights_card.dart';
 import '../widgets/task_flows.dart';
 import 'habits_screen.dart';
 
@@ -134,8 +135,11 @@ class HabitDetailScreen extends StatelessWidget {
               completedCheckpoints: completedCheckpoints,
               timerSeconds: controller.timerSecondsFor(habit.id, today),
             )
-          else
+          else ...[
             _WeekHistory(habit: habit, color: color, today: today),
+            const SizedBox(height: 22),
+            HabitInsightsCard(habit: habit, color: color, today: today),
+          ],
         ],
       ),
     );

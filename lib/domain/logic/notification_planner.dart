@@ -3,10 +3,11 @@ import '../models/notification_tone.dart';
 import '../models/priority.dart';
 import '../models/swatch.dart';
 import '../models/task.dart';
+import 'daily_list.dart';
 import 'escalation.dart';
 import 'quiet_hours.dart';
 
-enum PlannedKind { reminder, alarm, snooze }
+enum PlannedKind { reminder, alarm, snooze, daily }
 
 /// One notification the app intends to have scheduled with the OS.
 class PlannedNotification {
@@ -20,6 +21,9 @@ class PlannedNotification {
   final bool vibration;
   final NotificationTone tone;
 
+  /// Fires every day at [fireAt]'s time of day until the next sync.
+  final bool repeatsDaily;
+
   const PlannedNotification({
     required this.id,
     required this.taskId,
@@ -30,7 +34,22 @@ class PlannedNotification {
     this.sound = true,
     this.vibration = true,
     this.tone = NotificationTone.lime,
+    this.repeatsDaily = false,
   });
+
+  PlannedNotification gated({required bool sound, required bool vibration}) =>
+      PlannedNotification(
+        id: id,
+        taskId: taskId,
+        fireAt: fireAt,
+        kind: kind,
+        title: title,
+        body: body,
+        sound: this.sound && sound,
+        vibration: this.vibration && vibration,
+        tone: tone,
+        repeatsDaily: repeatsDaily,
+      );
 }
 
 /// Computes the full set of notifications that should currently be scheduled.
@@ -55,6 +74,12 @@ class NotificationPlanner {
   /// Escalated overdue tasks get one extra nudge per day for this many days.
   static const int escalationNudgeDays = 3;
 
+  /// Payload id of the "pick today's list" reminder, which has no task.
+  static const String pickPromptId = 'daily-pick';
+
+  /// A pick moved to a later day is planned this many days from that day.
+  static const int movedPickDays = 3;
+
   final QuietHours quietHours;
   final int dateOnlyReminderMinutes;
 
@@ -64,16 +89,80 @@ class NotificationPlanner {
   });
 
   List<PlannedNotification> plan(List<Task> tasks, DateTime now) {
-    final planned = <PlannedNotification>[];
+    // The daily list repeats every day, so it is never cut by the cap.
+    final daily = _planDaily(tasks, now);
+    final planned = <PlannedNotification>[..._planMovedPicks(tasks, now)];
     for (final task in tasks) {
       if (task.isCompleted || task.kind == TaskKind.seriesTemplate) continue;
       planned.addAll(_planForTask(task, now));
     }
     planned.sort((a, b) => a.fireAt.compareTo(b.fireAt));
-    if (planned.length > maxScheduled) {
-      planned.removeRange(maxScheduled, planned.length);
+    final room = maxScheduled - daily.length;
+    if (planned.length > room) {
+      planned.removeRange(room, planned.length);
     }
-    return planned;
+    return [...daily, ...planned]..sort((a, b) => a.fireAt.compareTo(b.fireAt));
+  }
+
+  /// One reminder per slot, taking the open picks in turn. They repeat daily,
+  /// so they carry on even if the app is never opened again. With an empty
+  /// list, someone who has used it gets one morning prompt to pick.
+  List<PlannedNotification> _planDaily(List<Task> tasks, DateTime now) {
+    final today = DateOnly.fromDateTime(now);
+    final slots = DailyList.slots(quietHours);
+    if (slots.isEmpty) return const [];
+
+    DateTime next(int minutes) {
+      final at = today.atMinutes(minutes);
+      return at.isAfter(now) ? at : today.addDays(1).atMinutes(minutes);
+    }
+
+    final open = DailyList.open(tasks, today);
+    if (open.isEmpty) {
+      final used = tasks.any((t) => t.listDate != null);
+      if (!used || DailyList.candidates(tasks, now).isEmpty) return const [];
+      final at = next(slots.first);
+      return [
+        PlannedNotification(
+          id: stableId(pickPromptId, PlannedKind.daily, at),
+          taskId: pickPromptId,
+          fireAt: at,
+          kind: PlannedKind.daily,
+          title: "Pick today's list",
+          body: 'Up to three tasks. Nudge reminds you until they are done.',
+          repeatsDaily: true,
+        ),
+      ];
+    }
+
+    final left = open.length == 1 ? 'Last one.' : '${open.length} left.';
+    return [
+      for (var i = 0; i < slots.length; i++)
+        _make(
+          open[i % open.length],
+          next(slots[i]),
+          PlannedKind.daily,
+          body: "On today's list. $left",
+          repeatsDaily: true,
+        ),
+    ];
+  }
+
+  /// Reminders for picks moved to a later day, so they start on that day even
+  /// if the app stays closed.
+  List<PlannedNotification> _planMovedPicks(List<Task> tasks, DateTime now) {
+    final today = DateOnly.fromDateTime(now);
+    return [
+      for (final task in DailyList.later(tasks, today))
+        for (var day = 0; day < movedPickDays; day++)
+          for (final minutes in DailyList.slots(quietHours))
+            _make(
+              task,
+              task.listDate!.addDays(day).atMinutes(minutes),
+              PlannedKind.daily,
+              body: 'Back on your list.',
+            ),
+    ];
   }
 
   List<PlannedNotification> _planForTask(Task task, DateTime now) {
@@ -210,6 +299,7 @@ class NotificationPlanner {
     required String body,
     bool sound = true,
     bool vibration = true,
+    bool repeatsDaily = false,
   }) => PlannedNotification(
     id: stableId(task.id, kind, at),
     taskId: task.id,
@@ -220,6 +310,7 @@ class NotificationPlanner {
     sound: sound,
     vibration: vibration,
     tone: _toneForTask(task),
+    repeatsDaily: repeatsDaily,
   );
 
   NotificationTone _toneForTask(Task task) => switch (task.background) {

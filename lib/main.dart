@@ -55,6 +55,16 @@ Future<void> main() async {
   final goalController = GoalController(PrefsGoalRepository());
   await goalController.init();
 
+  // A goal step sent to the task list is ticked when its task is done. A
+  // failed task load must not look like every task being deleted.
+  void syncGoalSteps() {
+    if (appState.hasStorageError) return;
+    unawaited(goalController.syncStepTasks(appState.allTasks));
+  }
+
+  appState.addListener(syncGoalSteps);
+  syncGoalSteps();
+
   if (await settingsRepository.isFirstLaunch()) {
     // Mark first before seeding: deleted samples must never be recreated,
     // even if seeding is interrupted.

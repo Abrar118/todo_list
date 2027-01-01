@@ -265,7 +265,7 @@ The one task that has waited longest sits on a dark-forest hero card near the to
 
 Green is the default, not the only meadow: the user picks one of eight palettes in Settings (green, teal, purple, indigo, pink, orange, space black, midnight black), and the grass, buttons, hero, tints and mascot all follow it.
 
-The world is one identity across both OSes but its chrome behaves natively: an iOS large-title nav bar, `CupertinoTabBar` and nav-bar add button on iPhone; a Material app bar, `NavigationBar` and FAB on Android. Both tab bars are floated inside one chunky white block above the page, icons only.
+The world is one identity across both OSes but its chrome behaves natively: an iOS large-title nav bar, `CupertinoTabBar` and nav-bar add button on iPhone; a Material app bar, `NavigationBar` and FAB on Android. Both tab bars are floated inside one sheet of glass that the page scrolls behind (`GlassBar`: blur, raised saturation, a thin bright rim), icons only.
 
 **Key Characteristics:**
 - A grass band (painted hills, scattered daisies) heads every root tab and flows from the status bar into the page.
@@ -304,7 +304,7 @@ A fresh green meadow by day and a forest at night, with one vivid leaf-green fil
 
 ### Neutral
 - **Meadow Page** (`meadow-page` / `meadow-page-dark`): scaffold and the near slope of the header.
-- **Card White** (`card-white` / `card-dark`) and **Elevated** (`elevated` / `elevated-dark`): every card, panel, dialog, input, unselected chip and the tab-bar block; elevated is the sheet ground.
+- **Card White** (`card-white` / `card-dark`) and **Elevated** (`elevated` / `elevated-dark`): every card, panel, dialog, input, unselected chip and (see-through) the tab bar; elevated is the sheet ground.
 - **Pressed** (`pressed` / `pressed-dark`): pressed states, progress tracks, unchecked habit day dots.
 - **Forest Ink / Moon Ink** (`forest-ink` / `moon-ink-dark`), **Ink Secondary**, **Ink Muted**: primary, secondary and placeholder text, inactive tab icons.
 - **Border / Border Strong**: translucent forest (light) or moonlit green (dark) for card sides, field strokes, chip strokes and the source of the quiet lip.
@@ -362,12 +362,12 @@ A 4/8 rhythm (`AppSpacing`: 4, 8, 12, 16, 24, 32). Root tabs use 16px side gutte
 Depth is mostly built, not cast: a block reads as raised because of its solid bottom lip, not a shadow. Cards and panels are elevation 0 with surface tint disabled. A few floating elements cast a soft shadow on top of their lip.
 
 ### Shadow Vocabulary
-- **Tab-bar block** (Material elevation 4, shadow `#00000033`): the floating tab bar.
+- **Tab-bar glass** (20px soft shadow `#00000033`, drawn outside only): the floating tab bar.
 - **FAB** (Material elevation 3, 1 while pressed): the Android add button.
 - **Toast** (Material elevation 6, shadow `#00000066`): the forest confirmation slip at the top of the screen.
 
 ### Named Rules
-**The Lip Rule.** Every pressable block carries a solid lip on its bottom edge (`ChunkyBorder`): 4px on buttons, the FAB, stat tiles and the tab bar; 3px on task, habit and goal cards; 5px on the hero. Pressed, a button's lip drops to 1px and its label drops with the face (80ms), so the block sinks. The leaf lip is Leaf Lip; quiet blocks take a lip of Border Strong blended over their own face; the hero takes 35% black over forest.
+**The Lip Rule.** Every pressable block carries a solid lip on its bottom edge (`ChunkyBorder`): 4px on buttons, the FAB and stat tiles; 3px on task, habit and goal cards; 5px on the hero. Pressed, a button's lip drops to 1px and its label drops with the face (80ms), so the block sinks. The leaf lip is Leaf Lip; quiet blocks take a lip of Border Strong blended over their own face; the hero takes 35% black over forest.
 
 ## Shapes
 

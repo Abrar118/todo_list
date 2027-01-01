@@ -98,6 +98,9 @@ class Habit {
   final DateTime? timerStartedAt;
   final bool isCollapsed;
 
+  /// Why a day was missed, when the user said.
+  final Map<DateOnly, String> missReasons;
+
   const Habit({
     required this.id,
     required this.title,
@@ -113,6 +116,7 @@ class Habit {
     this.trackedSecondsByDate = const {},
     this.timerStartedAt,
     this.isCollapsed = false,
+    this.missReasons = const {},
   });
 
   bool isCompletedOn(DateOnly date) => completedDates.contains(date);
@@ -171,6 +175,7 @@ class Habit {
     Map<DateOnly, int>? trackedSecondsByDate,
     Object? timerStartedAt = _unset,
     bool? isCollapsed,
+    Map<DateOnly, String>? missReasons,
   }) => Habit(
     id: id,
     title: title ?? this.title,
@@ -192,6 +197,7 @@ class Habit {
         ? this.timerStartedAt
         : timerStartedAt as DateTime?,
     isCollapsed: isCollapsed ?? this.isCollapsed,
+    missReasons: Map.unmodifiable(missReasons ?? this.missReasons),
   );
 
   Map<String, Object?> toJson() {
@@ -217,6 +223,11 @@ class Habit {
       },
       'timerStartedAt': timerStartedAt?.toIso8601String(),
       'isCollapsed': isCollapsed,
+      if (missReasons.isNotEmpty)
+        'missReasons': {
+          for (final entry in missReasons.entries)
+            entry.key.toString(): entry.value,
+        },
     };
   }
 
@@ -232,6 +243,15 @@ class Habit {
         if (entry.key is String && entry.value is num) {
           tracked[DateOnly.parse(entry.key as String)] = (entry.value as num)
               .toInt();
+        }
+      }
+    }
+    final reasons = <DateOnly, String>{};
+    final reasonJson = json['missReasons'];
+    if (reasonJson is Map) {
+      for (final entry in reasonJson.entries) {
+        if (entry.key is String && entry.value is String) {
+          reasons[DateOnly.parse(entry.key as String)] = entry.value as String;
         }
       }
     }
@@ -263,6 +283,7 @@ class Habit {
           ? DateTime.tryParse(json['timerStartedAt'] as String)
           : null,
       isCollapsed: json['isCollapsed'] as bool? ?? false,
+      missReasons: Map.unmodifiable(reasons),
     );
   }
 
@@ -283,7 +304,8 @@ class Habit {
       other.completedDates.length == completedDates.length &&
       other.completedDates.containsAll(completedDates) &&
       _listEquals(other.checkpoints, checkpoints) &&
-      _mapEquals(other.trackedSecondsByDate, trackedSecondsByDate);
+      _mapEquals(other.trackedSecondsByDate, trackedSecondsByDate) &&
+      _mapEquals(other.missReasons, missReasons);
 
   @override
   int get hashCode => Object.hash(

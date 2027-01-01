@@ -19,7 +19,8 @@ import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/task_editor_screen.dart';
 import 'widgets/common.dart';
-import 'widgets/meadow.dart';
+import 'widgets/glass_bar.dart';
+import 'widgets/task_flows.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -39,8 +40,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _appState = context.read<AppState>();
     _appState.openTaskRequest.addListener(_onOpenTaskRequest);
     siriUiRequest.addListener(_onSiriRequest);
-    // A request that arrived while the app was still starting.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onSiriRequest());
+    _appState.moveTaskRequest.addListener(_onMoveTaskRequest);
+    // A notification that launched the app set its request before we existed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _onOpenTaskRequest();
+      _onMoveTaskRequest();
+      // A Siri request that arrived while the app was still starting.
+      _onSiriRequest();
+    });
     context.read<HomeWidgetService>().handleClicks(
       onOpenTask: (taskId) => _appState.openTaskRequest.value = taskId,
       onQuickAdd: () {
@@ -57,6 +65,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _appState.openTaskRequest.removeListener(_onOpenTaskRequest);
     siriUiRequest.removeListener(_onSiriRequest);
+    _appState.moveTaskRequest.removeListener(_onMoveTaskRequest);
     super.dispose();
   }
 
@@ -118,6 +127,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
+  /// The "Move to another day" button on a daily-list notification.
+  void _onMoveTaskRequest() {
+    final taskId = _appState.moveTaskRequest.value;
+    if (taskId == null || !mounted) return;
+    _appState.moveTaskRequest.value = null;
+    final task = _appState.taskById(taskId);
+    if (task == null) return;
+    setState(() => _index = 0);
+    deferFlow(context, _appState, task);
+  }
+
   void _select(int index) => setState(() => _index = index);
 
   @override
@@ -135,9 +155,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     // Tabs are sections, never actions: each tab owns its add action (the
     // nav-bar + on iOS, a FAB on Android), so the bar only navigates. Both
-    // platforms keep their own bar, floated as a chunky white block on the
-    // page. The body stops above it (the gutters around the block are the
-    // same page colour), so each tab's FAB floats clear of it.
+    // platforms keep their own bar, floated on a sheet of glass that the page
+    // scrolls behind. Scrolling content clears it with [listBottomInset].
     final Widget bar = isCupertino(context)
         ? CupertinoTabBar(
             currentIndex: _index,
@@ -175,6 +194,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             selectedIndex: _index,
             onDestinationSelected: _select,
             backgroundColor: Colors.transparent,
+            elevation: 0,
             // Icons only: the tab bar is a compact floating block, and each
             // destination keeps its name as a tooltip and for screen readers.
             labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
@@ -205,6 +225,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final inset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       body: body,
+      extendBody: true,
       bottomNavigationBar: Padding(
         padding: EdgeInsets.fromLTRB(
           AppSpacing.lg,
@@ -212,24 +233,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           AppSpacing.lg,
           inset > 0 ? inset : AppSpacing.md,
         ),
-        child: Material(
-          color: colors.card,
-          shape: chunkyCard(colors, radius: AppRadii.lg, depth: 4),
-          clipBehavior: Clip.antiAlias,
-          elevation: 4,
-          shadowColor: const Color(0x33000000),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            // The block already sits above the home indicator, so the bar
-            // must not pad for it again — nor for the status bar, which this
-            // shell-level context still reports and the bar's own SafeArea
-            // would otherwise add above the icons.
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              removeBottom: true,
-              child: bar,
-            ),
+        child: GlassBar(
+          // Material's bar draws its own selection pill.
+          selected: isCupertino(context) ? _index : null,
+          count: 4,
+          // The block already sits above the home indicator, so the bar
+          // must not pad for it again — nor for the status bar, which this
+          // shell-level context still reports and the bar's own SafeArea
+          // would otherwise add above the icons.
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            removeBottom: true,
+            child: bar,
           ),
         ),
       ),

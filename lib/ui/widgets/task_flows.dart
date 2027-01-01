@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/app_tokens.dart';
 import '../../core/app_colors.dart';
 import '../../core/formats.dart';
+import '../../domain/logic/daily_list.dart';
 import '../../domain/models/date_only.dart';
 import '../../domain/models/task.dart';
 import '../../services/notification_service.dart';
@@ -148,71 +149,235 @@ Future<void> snoozeFlow(BuildContext context, AppState state, Task task) async {
   }
 }
 
-/// "Not today": moves the deadline instead of letting the task rot in the
-/// overdue section (or forcing a dishonest completion). Counts as a deferral
-/// so a repeatedly pushed task escalates.
+/// "Not today": moves the task to another day instead of letting it rot in
+/// the overdue section (or forcing a dishonest completion), with room to say
+/// why. Counts as a deferral so a repeatedly pushed task escalates.
 Future<void> deferFlow(BuildContext context, AppState state, Task task) async {
-  final today = DateOnly.today();
-  final tomorrow = today.addDays(1);
-  final nextWeek = today.addDays(7);
-
-  final picked = await showModalBottomSheet<DateOnly>(
+  final picked = await showModalBottomSheet<(DateOnly, String)>(
     context: context,
-    builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Move deadline',
-                style: TextStyle(
-                  fontSize: AppTypography.callout,
-                  fontWeight: FontWeight.w600,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _MoveSheet(listed: task.listDate != null),
+  );
+  if (picked == null) return;
+  final (date, reason) = picked;
+  // The sheet can outlive an edit from a notification, so move what is stored
+  // now.
+  final current = state.taskById(task.id);
+  if (current == null || current.isCompleted) return;
+  await state.deferTask(current, date, reason: reason);
+  if (context.mounted) {
+    showAppSnackBar(context, 'Moved to ${Formats.relativeDate(date)}');
+  }
+}
+
+class _MoveSheet extends StatefulWidget {
+  /// A task on the daily list only comes off it by going to a later day.
+  final bool listed;
+
+  const _MoveSheet({required this.listed});
+
+  @override
+  State<_MoveSheet> createState() => _MoveSheetState();
+}
+
+class _MoveSheetState extends State<_MoveSheet> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _pick(DateOnly date) => Navigator.pop(context, (date, _reason.text));
+
+  Future<void> _pickDate() async {
+    final today = DateOnly.today();
+    final tomorrow = today.addDays(1).toDateTime();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: tomorrow,
+      firstDate: widget.listed ? tomorrow : today.toDateTime(),
+      lastDate: today.addDays(365 * 5).toDateTime(),
+    );
+    if (date != null && mounted) _pick(DateOnly.fromDateTime(date));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tomorrow = DateOnly.today().addDays(1);
+    final nextWeek = DateOnly.today().addDays(7);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Move deadline',
+                  style: TextStyle(
+                    fontSize: AppTypography.callout,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.wb_sunny_outlined),
-            title: const Text('Tomorrow'),
-            onTap: () => Navigator.pop(context, tomorrow),
-          ),
-          ListTile(
-            leading: const Icon(Icons.next_week_outlined),
-            title: Text('Next week (${Formats.relativeDate(nextWeek)})'),
-            onTap: () => Navigator.pop(context, nextWeek),
-          ),
-          ListTile(
-            leading: const Icon(Icons.calendar_month_outlined),
-            title: const Text('Pick a date…'),
-            onTap: () async {
-              final now = DateTime.now();
-              final date = await showDatePicker(
-                context: context,
-                initialDate: tomorrow.toDateTime(),
-                firstDate: now,
-                lastDate: now.add(const Duration(days: 365 * 5)),
-              );
-              if (context.mounted) {
-                Navigator.pop(
-                  context,
-                  date == null ? null : DateOnly.fromDateTime(date),
-                );
-              }
-            },
-          ),
-          const SizedBox(height: 8),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: TextField(
+                key: const ValueKey('move-reason-field'),
+                controller: _reason,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Reason (optional)',
+                  hintText: 'Waiting on a reply',
+                  counterText: '',
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.wb_sunny_outlined),
+              title: const Text('Tomorrow'),
+              onTap: () => _pick(tomorrow),
+            ),
+            ListTile(
+              leading: const Icon(Icons.next_week_outlined),
+              title: Text('Next week (${Formats.relativeDate(nextWeek)})'),
+              onTap: () => _pick(nextWeek),
+            ),
+            ListTile(
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: const Text('Pick a date…'),
+              onTap: _pickDate,
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
-    ),
+    );
+  }
+}
+
+/// Picks tasks for today's list. Nothing is added until the button is
+/// pressed, because a picked task only comes off by being done or moved.
+Future<void> pickDailyTasksFlow(BuildContext context, AppState state) async {
+  final now = DateTime.now();
+  final room = DailyList.room(state.allTasks, DateOnly.fromDateTime(now));
+  final candidates = DailyList.candidates(state.allTasks, now);
+  if (room == 0 || candidates.isEmpty) return;
+
+  final ids = await showModalBottomSheet<Set<String>>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _PickSheet(candidates: candidates, room: room),
   );
-  if (picked == null) return;
-  await state.deferTask(task, picked);
-  if (context.mounted) {
-    showAppSnackBar(context, 'Moved to ${Formats.relativeDate(picked)}');
+  if (ids == null || ids.isEmpty || !context.mounted) return;
+  // The list is useless without reminders, so this is the moment to ask.
+  await ensureNotificationPermission(context);
+  await state.addToDailyList([
+    for (final t in candidates)
+      if (ids.contains(t.id)) ?state.taskById(t.id),
+  ]);
+}
+
+class _PickSheet extends StatefulWidget {
+  final List<Task> candidates;
+  final int room;
+
+  const _PickSheet({required this.candidates, required this.room});
+
+  @override
+  State<_PickSheet> createState() => _PickSheetState();
+}
+
+class _PickSheetState extends State<_PickSheet> {
+  final _picked = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+      ),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.room == 1
+                        ? 'Pick one more'
+                        : 'Pick up to ${widget.room}',
+                    style: const TextStyle(
+                      fontSize: AppTypography.callout,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    'Nudge reminds you until each is done or moved.',
+                    style: TextStyle(
+                      fontSize: AppTypography.footnote,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final task in widget.candidates)
+                    CheckboxListTile(
+                      value: _picked.contains(task.id),
+                      title: Text(task.title),
+                      subtitle: task.dueDate == null
+                          ? null
+                          : Text(
+                              Formats.deadline(task.dueDate!, task.dueMinutes),
+                            ),
+                      onChanged:
+                          _picked.contains(task.id) ||
+                              _picked.length < widget.room
+                          ? (on) => setState(() {
+                              if (on ?? false) {
+                                _picked.add(task.id);
+                              } else {
+                                _picked.remove(task.id);
+                              }
+                            })
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: FilledButton(
+                onPressed: _picked.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, _picked),
+                child: const Text("Add to today's list"),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

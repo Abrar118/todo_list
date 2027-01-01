@@ -4,6 +4,7 @@ import 'recurrence.dart';
 import 'reminders.dart';
 import 'subtask.dart';
 import 'swatch.dart';
+import 'task_move.dart';
 
 /// Distinguishes the three shapes a row in storage can take.
 ///
@@ -43,6 +44,13 @@ class Task {
   /// How many times the user explicitly put this task off (snooze or
   /// deadline defer). Feeds escalation; never decremented.
   final int deferralCount;
+
+  /// The day this task goes on the daily list; it stays on it until completed
+  /// or moved to a later day. Null means it was never picked.
+  final DateOnly? listDate;
+
+  /// Every time the task was moved to another day, oldest first.
+  final List<TaskMove> moves;
 
   /// Free-form labels ("work", "errands"). Display case is kept; matching is
   /// case-insensitive.
@@ -92,6 +100,8 @@ class Task {
     this.alarm = const AlarmConfig(),
     this.snoozedUntil,
     this.deferralCount = 0,
+    this.listDate,
+    this.moves = const [],
     this.tags = const [],
     this.progressPercent,
     this.timeSpentSeconds = 0,
@@ -158,6 +168,9 @@ class Task {
     DateTime? snoozedUntil,
     bool clearSnooze = false,
     int? deferralCount,
+    DateOnly? listDate,
+    bool clearListDate = false,
+    List<TaskMove>? moves,
     List<String>? tags,
     int? progressPercent,
     bool clearProgress = false,
@@ -190,6 +203,8 @@ class Task {
     alarm: alarm ?? this.alarm,
     snoozedUntil: clearSnooze ? null : (snoozedUntil ?? this.snoozedUntil),
     deferralCount: deferralCount ?? this.deferralCount,
+    listDate: clearListDate ? null : (listDate ?? this.listDate),
+    moves: moves ?? this.moves,
     tags: tags ?? this.tags,
     progressPercent: clearProgress
         ? null
@@ -222,6 +237,8 @@ class Task {
     if (snoozedUntil != null)
       'snoozedUntil': snoozedUntil!.toUtc().toIso8601String(),
     if (deferralCount != 0) 'deferralCount': deferralCount,
+    if (listDate != null) 'listDate': listDate.toString(),
+    if (moves.isNotEmpty) 'moves': moves.map((m) => m.toJson()).toList(),
     if (tags.isNotEmpty) 'tags': tags,
     if (progressPercent != null) 'progressPercent': progressPercent,
     if (timeSpentSeconds != 0) 'timeSpentSeconds': timeSpentSeconds,
@@ -262,6 +279,11 @@ class Task {
           : const AlarmConfig(),
       snoozedUntil: parseTime(json['snoozedUntil'] as String?),
       deferralCount: (json['deferralCount'] as num?)?.toInt() ?? 0,
+      listDate: DateOnly.tryParse(json['listDate'] as String?),
+      moves: [
+        for (final m in (json['moves'] as List?) ?? const [])
+          ?TaskMove.fromJson(m),
+      ],
       tags: [
         for (final t in (json['tags'] as List?) ?? const [])
           if (t is String && t.trim().isNotEmpty) t.trim(),

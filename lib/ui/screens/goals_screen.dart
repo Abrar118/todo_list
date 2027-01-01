@@ -3,12 +3,17 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_colors.dart';
 import '../../core/app_tokens.dart';
+import '../../domain/logic/daily_list.dart';
+import '../../domain/logic/goal_pace.dart';
 import '../../domain/models/date_only.dart';
 import '../../domain/models/goal.dart';
 import '../../domain/models/swatch.dart';
+import '../../state/app_state.dart';
 import '../../state/goal_controller.dart';
 import '../widgets/common.dart';
+import '../widgets/goal_history_chart.dart';
 import '../widgets/meadow.dart';
+import '../widgets/task_flows.dart';
 
 class GoalsScreen extends StatelessWidget {
   const GoalsScreen({super.key});
@@ -407,8 +412,9 @@ class GoalDetailScreen extends StatelessWidget {
               height: 150,
               width: double.infinity,
               child: CustomPaint(
-                painter: _GoalProgressPainter(
-                  progress: goal.progress,
+                painter: GoalHistoryPainter(
+                  goal: goal,
+                  today: DateOnly.today(),
                   color: color,
                   gridColor: colors.borderStrong,
                   holeColor: colors.background,
@@ -421,10 +427,12 @@ class GoalDetailScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _ChartLabel('Start'),
-              _ChartLabel('Now'),
+              _ChartLabel('Dashed: even pace to target'),
               _ChartLabel('Target'),
             ],
           ),
+          const SizedBox(height: AppSpacing.md),
+          _GoalOutlook(goal: goal),
           const SizedBox(height: AppSpacing.xl),
           Row(
             children: [
@@ -487,6 +495,7 @@ class GoalDetailScreen extends StatelessWidget {
                 color: color,
                 isLast: i == goal.checkpoints.length - 1,
               ),
+          _NextStepButton(goal: goal),
         ],
       ),
     );
@@ -541,6 +550,98 @@ class GoalDetailScreen extends StatelessWidget {
   }
 }
 
+/// How long since the goal last moved, and where the pace so far leads.
+class _GoalOutlook extends StatelessWidget {
+  final Goal goal;
+
+  const _GoalOutlook({required this.goal});
+
+  @override
+  Widget build(BuildContext context) {
+    if (goal.isCompleted) return const SizedBox.shrink();
+    final colors = context.colors;
+    final today = DateOnly.today();
+    final moved = goal.lastProgressOn;
+    final idle = moved == null ? null : today.differenceInDays(moved);
+    final finish = GoalPace.finishDate(goal, today);
+    final style = TextStyle(
+      color: colors.textSecondary,
+      fontSize: AppTypography.footnote,
+      fontWeight: FontWeight.w600,
+    );
+
+    String forecast(DateOnly date) {
+      final label = MaterialLocalizations.of(
+        context,
+      ).formatMediumDate(date.toDateTime());
+      final late = date.differenceInDays(goal.targetDate);
+      final against = late == 0
+          ? 'on the target date'
+          : late > 0
+          ? '$late days after the target'
+          : '${-late} days before the target';
+      return 'At this pace: done around $label ${date.year}, $against.';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(switch (idle) {
+          null => 'No progress recorded yet.',
+          0 => 'Last progress: today.',
+          1 => 'Last progress: yesterday.',
+          _ => 'Last progress: $idle days ago.',
+        }, style: style),
+        if (finish != null) Text(forecast(finish), style: style),
+      ],
+    );
+  }
+}
+
+/// Sends the first open step to today's list, where Nudge keeps reminding.
+class _NextStepButton extends StatelessWidget {
+  final Goal goal;
+
+  const _NextStepButton({required this.goal});
+
+  @override
+  Widget build(BuildContext context) {
+    final step = goal.checkpoints.where((c) => !c.isCompleted).firstOrNull;
+    if (step == null) return const SizedBox.shrink();
+    final state = context.watch<AppState>();
+    final sent = step.taskId != null && state.taskById(step.taskId!) != null;
+    final full = DailyList.room(state.allTasks, DateOnly.today()) == 0;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: OutlinedButton.icon(
+        onPressed: sent || full
+            ? null
+            : () => _send(context, state, step.id, step.title),
+        icon: const Icon(Icons.push_pin_outlined),
+        label: Text(
+          sent
+              ? 'Next step is on your tasks'
+              : full
+              ? "Today's list is full"
+              : "Add next step to today's list",
+        ),
+      ),
+    );
+  }
+
+  Future<void> _send(
+    BuildContext context,
+    AppState state,
+    String stepId,
+    String title,
+  ) async {
+    final goals = context.read<GoalController>();
+    await ensureNotificationPermission(context);
+    final task = await state.createListTask(title);
+    if (task != null) await goals.linkStepTask(goal.id, stepId, task.id);
+  }
+}
+
 class _ChartLabel extends StatelessWidget {
   final String label;
 
@@ -555,93 +656,6 @@ class _ChartLabel extends StatelessWidget {
       fontWeight: FontWeight.w600,
     ),
   );
-}
-
-class _GoalProgressPainter extends CustomPainter {
-  final double progress;
-  final Color color;
-  final Color gridColor;
-
-  /// The centre of the progress marker, punched through to the page.
-  final Color holeColor;
-
-  const _GoalProgressPainter({
-    required this.progress,
-    required this.color,
-    required this.gridColor,
-    required this.holeColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final top = size.height * .16;
-    final bottom = size.height * .86;
-    final gridPaint = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    for (var i = 0; i < 3; i++) {
-      final y = top + ((bottom - top) / 2 * i);
-      const dash = 6.0;
-      for (var x = 0.0; x < size.width; x += dash * 2) {
-        canvas.drawLine(
-          Offset(x, y),
-          Offset((x + dash).clamp(0, size.width), y),
-          gridPaint,
-        );
-      }
-    }
-
-    final forecast = Path()
-      ..moveTo(0, bottom)
-      ..cubicTo(
-        size.width * .34,
-        bottom - 4,
-        size.width * .7,
-        size.height * .54,
-        size.width,
-        top,
-      )
-      ..lineTo(size.width, bottom)
-      ..close();
-    canvas.drawPath(forecast, Paint()..color = color.withValues(alpha: .1));
-
-    final clamped = progress.clamp(0.0, 1.0);
-    final x = size.width * clamped;
-    final y = bottom - (bottom - top) * (.2 * clamped + .8 * clamped * clamped);
-    final completed = Path()
-      ..moveTo(0, bottom)
-      ..cubicTo(x * .28, bottom, x * .66, y + 10, x, y)
-      ..lineTo(x, bottom)
-      ..close();
-    canvas.drawPath(completed, Paint()..color = color.withValues(alpha: .26));
-    final line = Path()
-      ..moveTo(0, bottom)
-      ..cubicTo(x * .28, bottom, x * .66, y + 10, x, y);
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      Offset(x, y),
-      Offset(x, bottom),
-      Paint()
-        ..color = color.withValues(alpha: .58)
-        ..strokeWidth = 1,
-    );
-    canvas.drawCircle(Offset(x, y), 9, Paint()..color = color);
-    canvas.drawCircle(Offset(x, y), 3.5, Paint()..color = holeColor);
-  }
-
-  @override
-  bool shouldRepaint(_GoalProgressPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.color != color ||
-      oldDelegate.gridColor != gridColor ||
-      oldDelegate.holeColor != holeColor;
 }
 
 class _CheckpointRow extends StatelessWidget {

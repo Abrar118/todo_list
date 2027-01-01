@@ -7,6 +7,7 @@ import '../data/goal_repository.dart';
 import '../domain/models/swatch.dart';
 import '../domain/models/date_only.dart';
 import '../domain/models/goal.dart';
+import '../domain/models/task.dart';
 
 class GoalController extends ChangeNotifier {
   final GoalRepository _repository;
@@ -57,6 +58,7 @@ class GoalController extends ChangeNotifier {
         targetDate: targetDate,
         createdOn: createdOn ?? DateOnly.today(),
         color: color,
+        history: [GoalPoint(createdOn ?? DateOnly.today(), 0)],
       ),
     );
     await _changed();
@@ -84,7 +86,7 @@ class GoalController extends ChangeNotifier {
   Future<void> updateProgress(String id, int percent) async {
     final index = _indexOf(id);
     if (index == -1) return;
-    _goals[index] = _goals[index].copyWith(manualProgress: percent);
+    _apply(index, _goals[index].copyWith(manualProgress: percent));
     await _changed();
   }
 
@@ -94,7 +96,7 @@ class GoalController extends ChangeNotifier {
     if (index == -1 || cleaned.isEmpty) return;
     final checkpoints = List<GoalCheckpoint>.of(_goals[index].checkpoints)
       ..add(GoalCheckpoint(id: uuid.v4(), title: cleaned));
-    _goals[index] = _goals[index].copyWith(checkpoints: checkpoints);
+    _apply(index, _goals[index].copyWith(checkpoints: checkpoints));
     await _changed();
   }
 
@@ -104,23 +106,98 @@ class GoalController extends ChangeNotifier {
     final checkpoints = _goals[index].checkpoints
         .map(
           (checkpoint) => checkpoint.id == checkpointId
-              ? checkpoint.copyWith(isCompleted: !checkpoint.isCompleted)
+              ? checkpoint.copyWith(
+                  isCompleted: !checkpoint.isCompleted,
+                  completedOn: checkpoint.isCompleted ? null : DateOnly.today(),
+                  taskId: null,
+                )
               : checkpoint,
         )
         .toList(growable: false);
-    _goals[index] = _goals[index].copyWith(checkpoints: checkpoints);
+    _apply(index, _goals[index].copyWith(checkpoints: checkpoints));
     await _changed();
   }
 
   Future<void> deleteCheckpoint(String goalId, String checkpointId) async {
     final index = _indexOf(goalId);
     if (index == -1) return;
-    _goals[index] = _goals[index].copyWith(
-      checkpoints: _goals[index].checkpoints
-          .where((checkpoint) => checkpoint.id != checkpointId)
-          .toList(growable: false),
+    _apply(
+      index,
+      _goals[index].copyWith(
+        checkpoints: _goals[index].checkpoints
+            .where((checkpoint) => checkpoint.id != checkpointId)
+            .toList(growable: false),
+      ),
     );
     await _changed();
+  }
+
+  /// Remembers the task a step was sent to.
+  Future<void> linkStepTask(
+    String goalId,
+    String checkpointId,
+    String taskId,
+  ) async {
+    final index = _indexOf(goalId);
+    if (index == -1) return;
+    _goals[index] = _goals[index].copyWith(
+      checkpoints: [
+        for (final c in _goals[index].checkpoints)
+          c.id == checkpointId ? c.copyWith(taskId: taskId) : c,
+      ],
+    );
+    await _changed();
+  }
+
+  /// Ticks each step whose task is now done, and forgets deleted tasks.
+  Future<void> syncStepTasks(List<Task> tasks) async {
+    final byId = {for (final t in tasks) t.id: t};
+    var changed = false;
+    for (var i = 0; i < _goals.length; i++) {
+      var goalChanged = false;
+      DateOnly? doneOn;
+      final checkpoints = <GoalCheckpoint>[];
+      for (final c in _goals[i].checkpoints) {
+        final task = c.taskId == null ? null : byId[c.taskId];
+        if (c.taskId == null || (task != null && !task.isCompleted)) {
+          checkpoints.add(c);
+          continue;
+        }
+        goalChanged = true;
+        if (task == null) {
+          checkpoints.add(c.copyWith(taskId: null));
+          continue;
+        }
+        final at = task.completedAt;
+        doneOn = at == null ? DateOnly.today() : DateOnly.fromDateTime(at);
+        checkpoints.add(
+          c.copyWith(isCompleted: true, completedOn: doneOn, taskId: null),
+        );
+      }
+      if (!goalChanged) continue;
+      _apply(i, _goals[i].copyWith(checkpoints: checkpoints), on: doneOn);
+      changed = true;
+    }
+    if (changed) await _changed();
+  }
+
+  /// Stores [next], noting the day when its progress differs.
+  void _apply(int index, Goal next, {DateOnly? on}) {
+    final before = _goals[index].progress;
+    final after = next.progress;
+    if (after == before) {
+      _goals[index] = next;
+      return;
+    }
+    final day = on ?? DateOnly.today();
+    _goals[index] = next.copyWith(
+      history: [
+        for (final point in next.history)
+          if (point.date.isBefore(day)) point,
+        GoalPoint(day, after),
+      ],
+      lastProgressOn: after > before ? day : null,
+    );
   }
 
   Future<void> deleteGoal(String id) async {
