@@ -3,7 +3,7 @@
 A bright, local-first task manager for Android and iOS. The central promise:
 **important tasks remain visible and continue reminding you until they are
 handled.** No accounts, no backend, no analytics; everything stays on the
-device.
+device unless you turn on [Home sync](#home-sync-iphone) to your own computer.
 
 ## Screenshots
 
@@ -80,6 +80,17 @@ task line, keeping the date: (input)", then **Add Task** with the model's
 response. Use Model needs an Apple Intelligence iPhone.
 
 Siri does not change settings, import or export data, or delete everything.
+
+## Home sync (iPhone)
+
+Settings > **Home sync** sends a copy of your data to a small receiver on your
+own computer, so a local AI can report on it. It is off until you enter the
+receiver's address and code. It sends when the app is opened, after changes and
+when you leave it, so the computer has the data as of the last successful send.
+Changes made through Siri while the app is closed go with the next send.
+
+The receiver takes `POST /nudge` with the code in the `x-sync-code` header.
+Plain `http` is accepted only for home-network and Tailscale addresses. The copy is the same JSON as **Export data as JSON**.
 
 ## Install
 
